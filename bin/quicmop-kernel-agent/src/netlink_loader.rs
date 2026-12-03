@@ -141,12 +141,12 @@ impl NetlinkSingleTypeLoader {
                 let packet = <NetlinkMessage<SockDiagMessage>>::deserialize(bytes).unwrap();
 
                 match packet.payload {
-                    NetlinkPayload::InnerMessage(SockDiagMessage::InetResponse(resp)) => {
+                    NetlinkPayload::InnerMessage(SockDiagMessage::InetResponse(resp))
                         // Ignore loopback and unspecified source or outgoing connections
                         if !(resp.header.socket_id.source_address.is_unspecified()
                             || resp.header.socket_id.source_address.is_loopback()
                             || local_ips.contains(&resp.header.socket_id.source_address))
-                        {
+                        => {
                             for attr in resp.nlas {
                                 if let Nla::TcpInfo(info) = attr {
                                     let latest_activity = info
@@ -186,7 +186,6 @@ impl NetlinkSingleTypeLoader {
                                 }
                             }
                         }
-                    }
 
                     NetlinkPayload::Done(_) => {
                         break 'outer;
@@ -255,14 +254,13 @@ impl NetlinkLoader {
                 let packet = <NetlinkMessage<RouteNetlinkMessage>>::deserialize(bytes).unwrap();
 
                 match packet.payload {
-                    NetlinkPayload::InnerMessage(RouteNetlinkMessage::NewAddress(resp)) => {
-                        if resp.header.family == AddressFamily::Inet
-                            || resp.header.family == AddressFamily::Inet6
-                        {
-                            for attr in resp.attributes {
-                                if let AddressAttribute::Address(addr) = attr {
-                                    local_ips.insert(addr);
-                                }
+                    NetlinkPayload::InnerMessage(RouteNetlinkMessage::NewAddress(resp))
+                        if (resp.header.family == AddressFamily::Inet
+                            || resp.header.family == AddressFamily::Inet6) =>
+                    {
+                        for attr in resp.attributes {
+                            if let AddressAttribute::Address(addr) = attr {
+                                local_ips.insert(addr);
                             }
                         }
                     }

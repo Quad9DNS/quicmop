@@ -67,6 +67,8 @@ pub struct Collector {
 }
 
 impl Collector {
+    // TODO: clean this up, this is too many arguments, but not important right now
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         v4_src_netmask: u8,
         v6_src_netmask: u8,
