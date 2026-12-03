@@ -9,7 +9,9 @@ use std::{
 };
 
 use futures::Stream;
-use notify_debouncer_mini::{DebounceEventResult, Debouncer, notify::INotifyWatcher};
+use notify_debouncer_mini::{
+    DebounceEventResult, DebouncedEventBatch, Debouncer, notify::INotifyWatcher,
+};
 use qlog::{
     events::{EventData, http3::Http3Frame},
     reader::Event,
@@ -17,6 +19,7 @@ use qlog::{
 use quicmop_proto::proto::{AgentMetricsRequest, Metrics, SocketMetricsGroup};
 use tokio::sync::mpsc::{self, Receiver, Sender};
 use tokio_stream::wrappers::ReceiverStream;
+use tracing::error;
 use walkdir::WalkDir;
 
 pub struct QlogLoader {
@@ -34,12 +37,12 @@ impl QlogLoader {
         let (metrics_tx, metrics_rx) = mpsc::channel(4096);
         let metrics_tx_for_debouncer = metrics_tx.clone();
         Ok(Self {
-            qlog_dir,
+            qlog_dir: qlog_dir.clone(),
             hostname: hostname.clone(),
             watcher: notify_debouncer_mini::new_debouncer(
                 Duration::from_secs(5),
-                move |res: DebounceEventResult| {
-                    if let Ok(events) = res {
+                move |res: DebounceEventResult| match res {
+                    Ok(DebouncedEventBatch::Events(events)) => {
                         let mut request = AgentMetricsRequest {
                             metrics: Default::default(),
                         };
@@ -52,6 +55,23 @@ impl QlogLoader {
                         }
                         let _ = metrics_tx_for_debouncer.blocking_send(request);
                     }
+                    Ok(DebouncedEventBatch::Rescan) => {
+                        let mut request = AgentMetricsRequest {
+                            metrics: Default::default(),
+                        };
+                        for file in WalkDir::new(&qlog_dir)
+                            .into_iter()
+                            .filter_map(|e| e.ok())
+                            .filter(|v| v.file_type().is_file())
+                        {
+                            if let Ok(file) = File::open(file.path()) {
+                                Self::handle_qlog_file(file, hostname.clone(), &mut request);
+                            }
+                        }
+                        let _ = metrics_tx_for_debouncer.blocking_send(request);
+                    }
+                    Ok(_) => {}
+                    Err(error) => error!(message = "Watch error", error = %error),
                 },
             )?,
             metrics_rx,
