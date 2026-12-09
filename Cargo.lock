@@ -292,7 +292,7 @@ checksum = "65c35e4b699c7e15ccbe7ee35c005e4fc0a278d22238a2857e6ce2dadeda1b06"
 dependencies = [
  "cfg-if",
  "cpufeatures",
- "rand_core 0.10.1",
+ "rand_core",
 ]
 
 [[package]]
@@ -817,7 +817,7 @@ dependencies = [
  "cfg-if",
  "libc",
  "r-efi 6.0.0",
- "rand_core 0.10.1",
+ "rand_core",
  "wasip2",
  "wasip3",
 ]
@@ -874,15 +874,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bf151400ff0baff5465007dd2f3e717f3fe502074ca563069ce3a6629d07b289"
 dependencies = [
  "foldhash 0.1.5",
-]
-
-[[package]]
-name = "hashbrown"
-version = "0.16.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "841d1cc9bed7f9236f321df977030373f4a4163ae1a7dbfe1a51a2c1a51d9100"
-dependencies = [
- "foldhash 0.2.0",
 ]
 
 [[package]]
@@ -1221,16 +1212,6 @@ checksum = "78ca9ab1a0babb1e7d5695e3530886289c18cf2f87ec19a575a0abdce112e3a3"
 
 [[package]]
 name = "metrics"
-version = "0.24.6"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "89550ee9f79e88fef3119de263694973a8adb26c21d75322164fb8c493039fe2"
-dependencies = [
- "portable-atomic",
- "rapidhash",
-]
-
-[[package]]
-name = "metrics"
 version = "0.25.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "eb1b882a87a42420c952fbb7173ff4fa5d380b51eb26c95bf77435811201db7a"
@@ -1253,30 +1234,13 @@ dependencies = [
  "hyper-util",
  "indexmap",
  "ipnet",
- "metrics 0.25.1",
+ "metrics",
  "metrics-util",
  "quanta",
  "rustls",
  "thiserror",
  "tokio",
  "tracing",
-]
-
-[[package]]
-name = "metrics-util"
-version = "0.20.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "96f8722f8562635f92f8ed992f26df0532266eb03d5202607c20c0d7e9745e13"
-dependencies = [
- "crossbeam-epoch",
- "crossbeam-utils",
- "hashbrown 0.16.1",
- "metrics 0.24.6",
- "quanta",
- "rand 0.9.1",
- "rand_xoshiro 0.7.0",
- "rapidhash",
- "sketches-ddsketch 0.3.0",
 ]
 
 [[package]]
@@ -1290,14 +1254,14 @@ dependencies = [
  "hashbrown 0.17.2",
  "indexmap",
  "loom",
- "metrics 0.25.1",
+ "metrics",
  "ordered-float",
  "quanta",
  "radix_trie",
- "rand 0.10.4",
- "rand_xoshiro 0.8.2",
+ "rand",
+ "rand_xoshiro",
  "rapidhash",
- "sketches-ddsketch 0.4.2",
+ "sketches-ddsketch",
 ]
 
 [[package]]
@@ -1703,15 +1667,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "350e9b48cbc6b0e028b0473b114454c6316e57336ee184ceab6e53f72c178b3e"
 
 [[package]]
-name = "ppv-lite86"
-version = "0.2.21"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "85eae3c4ed2f50dcfe72643da4befc30deadb458a9b590d720cde2f2b1e97da9"
-dependencies = [
- "zerocopy",
-]
-
-[[package]]
 name = "prettyplease"
 version = "0.2.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1840,9 +1795,9 @@ dependencies = [
  "exitcode",
  "futures",
  "ipnet",
- "metrics 0.25.1",
+ "metrics",
  "metrics-exporter-prometheus",
- "metrics-util 0.21.0",
+ "metrics-util",
  "moka",
  "netobserv-flow-proto",
  "quicmop-metrics",
@@ -1869,9 +1824,9 @@ dependencies = [
  "clap",
  "exitcode",
  "futures",
- "metrics 0.25.1",
+ "metrics",
  "metrics-exporter-prometheus",
- "metrics-util 0.21.0",
+ "metrics-util",
  "netlink-packet-core",
  "netlink-packet-route",
  "netlink-packet-sock-diag",
@@ -1896,7 +1851,7 @@ name = "quicmop-metrics"
 version = "0.2.0"
 dependencies = [
  "futures",
- "metrics 0.25.1",
+ "metrics",
  "metrics-exporter-prometheus",
  "quicmop-metrics-exporters",
  "sysinfo",
@@ -1925,9 +1880,9 @@ dependencies = [
  "clap",
  "exitcode",
  "futures",
- "metrics 0.25.1",
+ "metrics",
  "metrics-exporter-prometheus",
- "metrics-util 0.21.0",
+ "metrics-util",
  "netobserv-flow-proto",
  "quicmop-metrics",
  "quicmop-metrics-exporters",
@@ -1962,9 +1917,9 @@ dependencies = [
  "clap",
  "exitcode",
  "futures",
- "metrics 0.25.1",
+ "metrics",
  "metrics-exporter-prometheus",
- "metrics-util 0.21.0",
+ "metrics-util",
  "notify-debouncer-mini",
  "qlog",
  "quicmop-metrics",
@@ -2026,42 +1981,13 @@ dependencies = [
 
 [[package]]
 name = "rand"
-version = "0.9.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9fbfd9d094a40bf3ae768db9361049ace4c0e04a4fd6b359518bd7b73a73dd97"
-dependencies = [
- "rand_chacha",
- "rand_core 0.9.3",
-]
-
-[[package]]
-name = "rand"
 version = "0.10.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8f6fa277c67e6ea590466f04c3fe82cb509f0864fe470643e5570de9514a9b11"
 dependencies = [
  "chacha20",
  "getrandom 0.4.2",
- "rand_core 0.10.1",
-]
-
-[[package]]
-name = "rand_chacha"
-version = "0.9.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d3022b5f1df60f26e1ffddd6c66e8aa15de382ae63b3a0c1bfc0e4d3e3f325cb"
-dependencies = [
- "ppv-lite86",
- "rand_core 0.9.3",
-]
-
-[[package]]
-name = "rand_core"
-version = "0.9.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "99d9a13982dcf210057a8a78572b2217b667c3beacbf3a0d8b454f6f82837d38"
-dependencies = [
- "getrandom 0.3.2",
+ "rand_core",
 ]
 
 [[package]]
@@ -2072,20 +1998,11 @@ checksum = "63b8176103e19a2643978565ca18b50549f6101881c443590420e4dc998a3c69"
 
 [[package]]
 name = "rand_xoshiro"
-version = "0.7.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f703f4665700daf5512dcca5f43afa6af89f09db47fb56be587f80636bda2d41"
-dependencies = [
- "rand_core 0.9.3",
-]
-
-[[package]]
-name = "rand_xoshiro"
 version = "0.8.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "905ba3ffb2d41441ed3382287a8c9d7cde1bdf49c33db808956e9f01ebb13436"
 dependencies = [
- "rand_core 0.10.1",
+ "rand_core",
 ]
 
 [[package]]
@@ -2445,12 +2362,6 @@ name = "simdutf8"
 version = "0.1.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e"
-
-[[package]]
-name = "sketches-ddsketch"
-version = "0.3.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c1e9a774a6c28142ac54bb25d25562e6bcf957493a184f15ad4eebccb23e410a"
 
 [[package]]
 name = "sketches-ddsketch"
