@@ -1,4 +1,9 @@
-use std::{collections::HashSet, net::IpAddr, pin::Pin, time::Duration};
+use std::{
+    collections::HashSet,
+    net::IpAddr,
+    pin::Pin,
+    time::{Duration, Instant},
+};
 
 use netlink_packet_core::{
     NLM_F_DUMP, NLM_F_REQUEST, NetlinkHeader, NetlinkMessage, NetlinkPayload,
@@ -8,7 +13,7 @@ use netlink_packet_route::{
     address::{AddressAttribute, AddressMessage},
 };
 use netlink_packet_sock_diag::{
-    AF_INET, AF_INET6, IPPROTO_TCP, SockDiagMessage,
+    AF_INET, AF_INET6, IPPROTO_TCP, SockDiagMessage, TCP_ESTABLISHED, TCP_LISTEN,
     inet::{ExtensionFlags, InetRequest, SocketId, StateFlags, nlas::Nla},
 };
 use netlink_sys::{
@@ -32,7 +37,7 @@ impl IpVersion {
             },
             protocol: IPPROTO_TCP,
             extensions: ExtensionFlags::INFO,
-            states: StateFlags::all(),
+            states: StateFlags::ESTABLISHED | StateFlags::LISTEN,
             socket_id: match self {
                 IpVersion::V4 => SocketId::new_v4(),
                 IpVersion::V6 => SocketId::new_v6(),
@@ -92,9 +97,21 @@ impl NetlinkRouteRequest {
     }
 }
 
+/// Value of `tcpi_min_rtt` for connections which have no RTT sample yet.
+const NO_RTT_SAMPLE: u32 = u32::MAX;
+
+/// Checks if a connection was active since the previous load.
+///
+/// The kernel reports `tcpi_last_*` as the number of milliseconds since the last packet of each
+/// kind, so smaller values mean more recent activity.
+fn active_since(idle_ms: [u32; 3], since_last_load: Option<Duration>) -> bool {
+    let idle = Duration::from_millis(idle_ms.into_iter().min().unwrap_or(0).into());
+    since_last_load.is_none_or(|elapsed| idle <= elapsed)
+}
+
 struct NetlinkSingleTypeLoader {
     request: NetlinkTcpInfoRequest,
-    latest_activity: u32,
+    last_load: Option<Instant>,
     hostname: String,
 }
 
@@ -102,7 +119,7 @@ impl NetlinkSingleTypeLoader {
     fn new_v4(hostname: String) -> Self {
         Self {
             request: NetlinkTcpInfoRequest::new_v4(),
-            latest_activity: 0,
+            last_load: None,
             hostname,
         }
     }
@@ -110,7 +127,7 @@ impl NetlinkSingleTypeLoader {
     fn new_v6(hostname: String) -> Self {
         Self {
             request: NetlinkTcpInfoRequest::new_v6(),
-            latest_activity: 0,
+            last_load: None,
             hostname,
         }
     }
@@ -120,17 +137,16 @@ impl NetlinkSingleTypeLoader {
         socket: &Socket,
         local_ips: &HashSet<IpAddr>,
     ) -> Result<AgentMetricsRequest, Box<dyn std::error::Error>> {
+        let since_last_load = self.last_load.replace(Instant::now()).map(|t| t.elapsed());
         self.request.request_on_socket(socket)?;
 
         // Receive responses
         let mut recv_buf = vec![0; 4096];
         let mut offset = 0;
 
-        let mut request = AgentMetricsRequest {
-            metrics: Vec::default(),
-        };
-
-        let mut latest = self.latest_activity;
+        // Local ports with a listening socket, used to tell incoming and outgoing connections apart
+        let mut listening_ports: HashSet<u16> = HashSet::default();
+        let mut connections: Vec<(u16, SocketMetrics)> = Vec::default();
 
         'outer: while let Ok(size) = socket.recv(&mut &mut recv_buf[..], 0) {
             if size == 0 {
@@ -141,51 +157,46 @@ impl NetlinkSingleTypeLoader {
                 let packet = <NetlinkMessage<SockDiagMessage>>::deserialize(bytes).unwrap();
 
                 match packet.payload {
-                    NetlinkPayload::InnerMessage(SockDiagMessage::InetResponse(resp))
-                        // Ignore loopback and unspecified source or outgoing connections
-                        if !(resp.header.socket_id.source_address.is_unspecified()
-                            || resp.header.socket_id.source_address.is_loopback()
-                            || local_ips.contains(&resp.header.socket_id.source_address))
-                        => {
-                            for attr in resp.nlas {
-                                if let Nla::TcpInfo(info) = attr {
-                                    let latest_activity = info
-                                        .last_data_sent
-                                        .max(info.last_data_recv)
-                                        .max(info.last_ack_sent)
-                                        .max(info.last_ack_recv);
-                                    if self.latest_activity == 0 {
-                                        latest = latest.max(latest_activity);
-                                        request.metrics.push(
-                                            SocketMetrics {
-                                                src: resp.header.socket_id.source_address,
-                                                dst: resp.header.socket_id.destination_address,
-                                                metrics: Metrics {
-                                                    min_rtt_us: info.min_rtt as u64,
-                                                },
-                                                latency_type: "TCP".to_string(),
-                                                host: self.hostname.clone(),
-                                            }
-                                            .into(),
-                                        );
-                                    } else if latest_activity > self.latest_activity {
-                                        self.latest_activity = latest_activity;
-                                        request.metrics.push(
-                                            SocketMetrics {
-                                                src: resp.header.socket_id.source_address,
-                                                dst: resp.header.socket_id.destination_address,
-                                                metrics: Metrics {
-                                                    min_rtt_us: info.min_rtt as u64,
-                                                },
-                                                latency_type: "TCP".to_string(),
-                                                host: self.hostname.clone(),
-                                            }
-                                            .into(),
-                                        );
-                                    }
+                    NetlinkPayload::InnerMessage(SockDiagMessage::InetResponse(resp)) => {
+                        // In sock_diag responses "source" is always the local end of the socket.
+                        // IPv4 clients of dual-stack sockets have IPv4-mapped IPv6 addresses.
+                        let id = &resp.header.socket_id;
+                        let server = id.source_address.to_canonical();
+                        let client = id.destination_address.to_canonical();
+                        if resp.header.state == TCP_LISTEN {
+                            listening_ports.insert(id.source_port);
+                        } else if resp.header.state == TCP_ESTABLISHED
+                            && !client.is_loopback()
+                            && !local_ips.contains(&client)
+                        {
+                            for attr in &resp.nlas {
+                                if let Nla::TcpInfo(info) = attr
+                                    && info.min_rtt != NO_RTT_SAMPLE
+                                    && active_since(
+                                        [
+                                            info.last_data_sent,
+                                            info.last_data_recv,
+                                            info.last_ack_recv,
+                                        ],
+                                        since_last_load,
+                                    )
+                                {
+                                    connections.push((
+                                        id.source_port,
+                                        SocketMetrics {
+                                            src: client,
+                                            dst: server,
+                                            metrics: Metrics {
+                                                min_rtt_us: info.min_rtt as u64,
+                                            },
+                                            latency_type: "TCP".to_string(),
+                                            host: self.hostname.clone(),
+                                        },
+                                    ));
                                 }
                             }
                         }
+                    }
 
                     NetlinkPayload::Done(_) => {
                         break 'outer;
@@ -207,11 +218,14 @@ impl NetlinkSingleTypeLoader {
             }
         }
 
-        if self.latest_activity == 0 {
-            self.latest_activity = latest;
-        }
-
-        Ok(request)
+        Ok(AgentMetricsRequest {
+            metrics: connections
+                .into_iter()
+                // Ignore outgoing connections
+                .filter(|(port, _)| listening_ports.contains(port))
+                .map(|(_, metrics)| metrics.into())
+                .collect(),
+        })
     }
 }
 
@@ -316,5 +330,29 @@ impl NetlinkLoader {
                 tokio::time::sleep(self.interval).await;
             }
         }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn first_load_reports_all_connections() {
+        assert!(active_since([u32::MAX, 60_000, 60_000], None));
+    }
+
+    #[test]
+    fn recent_activity_of_any_kind_is_reported() {
+        let interval = Some(Duration::from_secs(5));
+        assert!(active_since([100, 60_000, 60_000], interval));
+        assert!(active_since([60_000, 100, 60_000], interval));
+        assert!(active_since([60_000, 60_000, 5_000], interval));
+    }
+
+    #[test]
+    fn idle_connections_are_not_reported_again() {
+        let interval = Some(Duration::from_secs(5));
+        assert!(!active_since([5_001, 60_000, 60_000], interval));
     }
 }
